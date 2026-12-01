@@ -7,12 +7,8 @@ const idx = process.argv[2] != null ? Number(process.argv[2]) : undefined;
 signupAnon(idx)
   .then(a => {
     console.log(JSON.stringify({
-      ok: true,
-      name: a.name,
-      userId: a.userId,
-      profile: a.profile,
-      tokenLen: a.token.length,
-      expireAt: a.expireAt,
+      ok: true, name: a.name, userId: a.userId,
+      profile: a.profile, tokenLen: a.token.length, expireAt: a.expireAt,
     }));
   })
   .catch(e => {
