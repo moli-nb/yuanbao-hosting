@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>元宝直连上传（实验）</title>
+<style>
+:root{--primary:#6750a4;--primary-container:#eaddff;--surface:#fef7ff;--surface-container:#f3edf7;--surface-container-high:#ece6f0;--on-surface:#1d1b20;--on-surface-variant:#49454f;--outline:#79747e;--warn:#7d5700;--warn-container:#ffdea6;--radius:16px}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans SC",sans-serif;background:var(--surface);color:var(--on-surface);min-height:100vh;padding:16px}
+.container{max-width:720px;margin:0 auto}
+h1{font-size:22px;font-weight:600;margin:8px 0 4px}
+.subtitle{color:var(--on-surface-variant);font-size:13px;margin-bottom:20px}
+.warn{background:var(--warn-container);color:var(--warn);border-radius:12px;padding:14px 16px;font-size:13px;line-height:1.6;margin-bottom:20px}
+.warn strong{display:block;margin-bottom:6px;font-size:14px}
+.card{background:var(--surface-container);border-radius:var(--radius);padding:20px;margin-bottom:16px}
+.card-title{font-size:15px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.step-num{width:22px;height:22px;border-radius:50%;background:var(--primary);color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+textarea{width:100%;min-height:90px;border:1px solid var(--outline);border-radius:8px;padding:10px 12px;font-size:13px;font-family:ui-monospace,monospace;background:var(--surface);color:var(--on-surface);resize:vertical}
+.dropzone{border:2px dashed var(--outline);border-radius:12px;padding:28px 16px;text-align:center;background:var(--surface-container-high);cursor:pointer;transition:background .2s,border-color .2s}
+.dropzone:hover,.dropzone.dragover{background:var(--primary-container);border-color:var(--primary)}
+.dropzone .hint{color:var(--on-surface-variant);font-size:13px}
+.btn{border:none;border-radius:20px;padding:10px 20px;font-size:14px;font-weight:500;cursor:pointer;background:var(--primary);color:#fff;margin-top:12px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn-tonal{background:var(--primary-container);color:var(--primary)}
+.log{background:#1d1b20;color:#cfcbd4;border-radius:8px;padding:12px;font-size:12px;font-family:ui-monospace,monospace;max-height:260px;overflow-y:auto;white-space:pre-wrap;word-break:break-all;margin-top:12px}
+.log .ok{color:#8bd450}
+.log .err{color:#ff8a80}
+.log .info{color:#82b1ff}
+.result{display:none;margin-top:16px}
+.result.show{display:block}
+.result .label{font-size:12px;color:var(--on-surface-variant);margin-bottom:6px}
+.url-row{display:flex;gap:8px;margin-bottom:12px}
+.url-row input{flex:1;border:1px solid var(--outline);border-radius:8px;padding:10px 12px;font-size:12px;font-family:ui-monospace,monospace;background:var(--surface);color:var(--on-surface);min-width:0}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>元宝直连上传</h1>
+  <p class="subtitle">实验版：浏览器直接请求元宝，不经服务端</p>
+
+  <div class="warn">
+    <strong>⚠ 实验性质，限制很多</strong>
+    1. 需要<b>已登录元宝</b>的浏览器（同域 cookie 才有效）<br>
+    2. 需手动填入 <code>x-uskey</code> 等签名头（无法自动生成）<br>
+    3. 受浏览器 CORS 限制，建议在元宝页面控制台运行<br>
+    4. 跨域时图片无法直接显示，只能用下载链接
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span class="step-num">1</span>填入签名头</div>
+    <p style="font-size:13px;color:var(--on-surface-variant);margin:0 0 8px">
+      在元宝页面 F12 控制台查看任意一次上传请求，复制以下头的值：
+    </p>
+    <textarea id="uskeyInput" placeholder="x-uskey 的值（URL 编码后的长串）"></textarea>
+    <textarea id="md5Input" placeholder="x-bus-params-md5 的值（32位hex）" style="min-height:44px;margin-top:8px"></textarea>
+    <textarea id="tsInput" placeholder="x-timestamp 的值（13位毫秒时间戳）" style="min-height:44px;margin-top:8px"></textarea>
+    <textarea id="deviceInput" placeholder="x-device-id / x-hy93 的值（QIMEI，42字符）" style="min-height:44px;margin-top:8px"></textarea>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span class="step-num">2</span>选择文件</div>
+    <div class="dropzone" id="dropzone">
+      <div class="hint">点击选择 或 拖拽文件</div>
+    </div>
+    <input type="file" id="fileInput" hidden>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span class="step-num">3</span>执行</div>
+    <button class="btn" id="uploadBtn">开始上传</button>
+    <div class="log" id="log">等待操作…</div>
+
+    <div class="result" id="result">
+      <div class="label">资源链接</div>
+      <div class="url-row">
+        <input type="text" id="resUrl" readonly>
+        <button class="btn btn-tonal" id="copyRes" style="margin:0">复制</button>
+      </div>
+      <div class="label">COS 直链（需签名才能访问）</div>
+      <div class="url-row">
+        <input type="text" id="cosUrl" readonly>
+        <button class="btn btn-tonal" id="copyCos" style="margin:0">复制</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let selectedFile=null;
+
+function log(msg,type='info'){
+  const el=$('log');
+  const line=document.createElement('div');
+  line.className=type;
+  line.textContent=`[${new Date().toLocaleTimeString()}] ${msg}`;
+  el.appendChild(line);
+  el.scrollTop=el.scrollHeight;
+}
+
+function setFile(f){
+  selectedFile=f;
+  if(f)$('dropzone').innerHTML=`<div class="hint">📎 ${f.name}<br>${(f.size/1024).toFixed(1)} KB</div>`;
+}
+
+$('dropzone').onclick=()=>$('fileInput').click();
+$('fileInput').onchange=e=>{setFile(e.target.files[0]);e.target.value=''};
+['dragenter','dragover'].forEach(ev=>$('dropzone').addEventListener(ev,e=>{e.preventDefault();$('dropzone').classList.add('dragover')}));
+['dragleave','drop'].forEach(ev=>$('dropzone').addEventListener(ev,e=>{e.preventDefault();$('dropzone').classList.remove('dragover')}));
+$('dropzone').addEventListener('drop',e=>setFile(e.dataTransfer.files[0]));
+
+async function copyText(text,btn){
+  try{
+    await navigator.clipboard.writeText(text);
+    const old=btn.textContent;btn.textContent='已复制';
+    setTimeout(()=>btn.textContent=old,1200);
+  }catch{log('复制失败','err')}
+}
+$('copyRes').onclick=()=>copyText($('resUrl').value,$('copyRes'));
+$('copyCos').onclick=()=>copyText($('cosUrl').value,$('copyCos'));
+
+$('uploadBtn').onclick=async()=>{
+  const uskey=$('uskeyInput').value.trim();
+  const md5=$('md5Input').value.trim();
+  const ts=$('tsInput').value.trim();
+  const device=$('deviceInput').value.trim();
+
+  if(!selectedFile)return log('请先选择文件','err');
+  if(!uskey||!md5||!ts||!device)return log('请填完整的签名头','err');
+
+  $('uploadBtn').disabled=true;
+  $('log').innerHTML='';
+
+  try{
+    log('申请上传信息…');
+    const genResp=await fetch('https://yuanbao.tencent.com/api/resource/genUploadInfo',{
+      method:'POST',credentials:'include',
+      headers:{
+        'content-type':'application/json',
+        'x-uskey':uskey,'x-bus-params-md5':md5,'x-timestamp':ts,
+        'x-device-id':device,'x-hy93':device,
+        'x-instance-id':'5','x-platform':'Android','x-source':'web','x-webversion':'2.95.1',
+        'x-requested-with':'XMLHttpRequest',
+      },
+      body:JSON.stringify({fileName:selectedFile.name,docFrom:'localDoc',docOpenId:'',needAuth:true}),
+    });
+
+    if(!genResp.ok){
+      log(`genUploadInfo 失败: HTTP ${genResp.status}`,'err');
+      log(await genResp.text(),'err');
+      return;
+    }
+
+    const info=await genResp.json();
+    if(!info.cosURL){log('未返回 cosURL','err');log(JSON.stringify(info).slice(0,300),'err');return}
+    log('已获取 cosURL','ok');log(info.cosURL,'info');
+
+    log('上传到 COS…');
+    const putResp=await fetch(info.cosURL,{
+      method:'PUT',
+      headers:{'Authorization':info.putAuthorization,'content-type':selectedFile.type||'application/octet-stream'},
+      body:selectedFile,
+    });
+
+    if(!putResp.ok){log(`PUT 失败: HTTP ${putResp.status}`,'err');return}
+    log('上传成功','ok');
+
+    $('result').classList.add('show');
+    $('resUrl').value=info.resourceUrl;
+    $('cosUrl').value=info.cosURL;
+    log('完成','ok');
+  }catch(e){
+    log('异常: '+e.message,'err');
+    if(e.message.includes('Failed to fetch'))log('可能是 CORS 限制，请在元宝页面控制台运行','err');
+  }finally{
+    $('uploadBtn').disabled=false;
+  }
+};
+</script>
+</body>
+</html>
