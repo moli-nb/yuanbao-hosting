@@ -6,8 +6,12 @@
 ## 部署
 
 ```bash
-# 依赖：Node.js 18+，系统需有 curl
-cp config.example.json config.json   # 按需修改
+# 依赖：Node.js 18+，系统需有 curl 和 bash
+git clone https://github.com/moli-nb/yuanbao-hosting.git
+cd yuanbao-hosting
+
+./fetch-sdk.sh                      # 下载 QIMEI SDK（必需，不进仓库）
+cp config.example.json config.json  # 按需修改
 node server.mjs
 ```
 
@@ -96,6 +100,26 @@ cookie(hy_user + hy_token), content-type
 
 路径 2 里 **`hy_source=web` 是必需的**，少了就 401。
 
+## 目录结构
+
+```
+.
+├── server.mjs          主服务（入口）
+├── signup_once.mjs     单次建号脚本
+├── fetch-sdk.sh        下载 QIMEI SDK
+├── config.json         本地配置（gitignore）
+├── config.example.json 配置模板
+├── lib/
+│   ├── http.mjs        HTTP 客户端
+│   ├── yuanbao.mjs     建号 / 上传 / 取回
+│   ├── pool.mjs        号池管理
+│   └── qimei2.mjs      QIMEI 沙箱
+├── js/                 SDK 存放处（gitignore，用 fetch-sdk.sh 填充）
+└── data/               运行时数据（gitignore）
+    ├── pool.json       账号池
+    └── files.json      文件索引
+```
+
 ## 数据文件
 
 - `data/pool.json` — 账号池（含 qimei / i3 / userId / token / expireAt）
@@ -106,4 +130,4 @@ cookie(hy_user + hy_token), content-type
 - 账号有效期实测 30 天，但 `getAuthorization` 只有约 30 分钟；过期后走 cookie 回源路径
 - 回源路径依赖账号的 token 仍有效，账号过期后老文件将无法取回
 - 建议定期备份 `data/`
-- `data/` 与 `config.json` 已加入 `.gitignore`，含真实凭证不要提交
+- `data/`、`config.json`、`js/` 已加入 `.gitignore`，含真实凭证不要提交
