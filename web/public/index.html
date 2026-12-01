@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>元宝文件床</title>
+<style>
+:root{--primary:#6750a4;--primary-container:#eaddff;--surface:#fef7ff;--surface-container:#f3edf7;--surface-container-high:#ece6f0;--on-surface:#1d1b20;--on-surface-variant:#49454f;--outline:#79747e;--error:#b3261e;--radius:16px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans SC",sans-serif;background:var(--surface);color:var(--on-surface);min-height:100vh;padding:16px}
+.container{max-width:720px;margin:0 auto}
+h1{font-size:24px;font-weight:600;margin:8px 0 4px;letter-spacing:.2px}
+.subtitle{color:var(--on-surface-variant);font-size:14px;margin-bottom:24px}
+.dropzone{border:2px dashed var(--outline);border-radius:var(--radius);padding:48px 24px;text-align:center;background:var(--surface-container);transition:background .2s,border-color .2s;cursor:pointer}
+.dropzone:hover,.dropzone.dragover{background:var(--primary-container);border-color:var(--primary)}
+.dropzone .icon{font-size:40px;margin-bottom:12px}
+.dropzone .hint{color:var(--on-surface-variant);font-size:14px}
+.dropzone .hint strong{color:var(--primary)}
+.progress{display:none;margin-top:16px;background:var(--surface-container-high);border-radius:8px;overflow:hidden;height:8px}
+.progress.active{display:block}
+.progress-bar{height:100%;background:var(--primary);width:0;transition:width .2s}
+.result{display:none;margin-top:20px;background:var(--surface-container);border-radius:var(--radius);padding:20px}
+.result.active{display:block}
+.result .label{font-size:12px;color:var(--on-surface-variant);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+.result .url-row{display:flex;gap:8px;align-items:center;margin-bottom:16px}
+.result .url-row input{flex:1;border:1px solid var(--outline);border-radius:8px;padding:10px 12px;font-size:13px;font-family:ui-monospace,monospace;background:var(--surface);color:var(--on-surface);min-width:0}
+.btn{border:none;border-radius:20px;padding:10px 20px;font-size:14px;font-weight:500;cursor:pointer;transition:opacity .2s;white-space:nowrap}
+.btn:active{opacity:.7}
+.btn-primary{background:var(--primary);color:#fff}
+.btn-tonal{background:var(--primary-container);color:var(--primary)}
+.section-title{font-size:16px;font-weight:600;margin:28px 0 12px;display:flex;justify-content:space-between;align-items:center}
+.file-list{display:flex;flex-direction:column;gap:8px}
+.file-item{display:flex;align-items:center;gap:12px;background:var(--surface-container);border-radius:12px;padding:12px 16px}
+.file-item .thumb{width:40px;height:40px;border-radius:8px;background:var(--surface-container-high);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;overflow:hidden}
+.file-item .thumb img{width:100%;height:100%;object-fit:cover}
+.file-item .info{flex:1;min-width:0}
+.file-item .name{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file-item .meta{font-size:12px;color:var(--on-surface-variant);margin-top:2px}
+.file-item .actions{display:flex;gap:6px;flex-shrink:0}
+.icon-btn{border:none;background:transparent;cursor:pointer;padding:8px;border-radius:50%;font-size:16px;color:var(--on-surface-variant);line-height:1}
+.icon-btn:hover{background:var(--surface-container-high)}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--on-surface);color:var(--surface);padding:12px 24px;border-radius:24px;font-size:14px;opacity:0;transition:all .3s;pointer-events:none;z-index:100}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.empty{text-align:center;padding:40px 20px;color:var(--on-surface-variant);font-size:14px}
+.status-bar{display:flex;gap:16px;font-size:12px;color:var(--on-surface-variant);margin-bottom:16px;padding:8px 12px;background:var(--surface-container);border-radius:8px}
+.status-bar span{display:flex;align-items:center;gap:4px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--outline)}
+.dot.ok{background:#4caf50}
+.dot.err{background:var(--error)}
+@media (max-width:480px){body{padding:12px}h1{font-size:20px}.dropzone{padding:32px 16px}}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>元宝文件床</h1>
+  <p class="subtitle">上传文件或图片，获取直链</p>
+
+  <div class="status-bar">
+    <span><span class="dot" id="dot-pool"></span>号池 <span id="pool-count">-</span></span>
+    <span><span class="dot" id="dot-api"></span>服务 <span id="api-status">检测中</span></span>
+  </div>
+
+  <div class="dropzone" id="dropzone">
+    <div class="icon">📁</div>
+    <div class="hint">点击选择 或 <strong>拖拽文件到这里</strong></div>
+    <div class="hint" style="margin-top:8px;font-size:12px">单文件上限 50MB</div>
+  </div>
+  <input type="file" id="fileInput" hidden>
+
+  <div class="progress" id="progress">
+    <div class="progress-bar" id="progressBar"></div>
+  </div>
+
+  <div class="result" id="result">
+    <div class="label">直链</div>
+    <div class="url-row">
+      <input type="text" id="resultUrl" readonly>
+      <button class="btn btn-tonal" id="copyBtn">复制</button>
+    </div>
+    <div class="label">Markdown</div>
+    <div class="url-row">
+      <input type="text" id="resultMd" readonly>
+      <button class="btn btn-tonal" id="copyMdBtn">复制</button>
+    </div>
+  </div>
+
+  <div class="section-title">
+    <span>最近上传</span>
+    <button class="btn btn-tonal" id="refreshBtn" style="padding:6px 14px;font-size:12px">刷新</button>
+  </div>
+  <div class="file-list" id="fileList">
+    <div class="empty">暂无记录</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API='';
+let recentFiles=JSON.parse(localStorage.getItem('yb_recent')||'[]');
+const $=id=>document.getElementById(id);
+const toast=(msg,ms=2000)=>{const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove('show'),ms)};
+
+async function checkStatus(){
+  try{
+    const r=await fetch(API+'/health');const j=await r.json();
+    $('dot-api').className='dot ok';$('api-status').textContent='正常';
+    $('pool-count').textContent=j.pool;
+    $('dot-pool').className='dot '+(j.pool>0?'ok':'err');
+  }catch(e){
+    $('dot-api').className='dot err';$('api-status').textContent='不可用';$('pool-count').textContent='-';
+  }
+}
+
+async function uploadFile(file){
+  if(!file)return;
+  const prog=$('progress'),bar=$('progressBar');
+  prog.classList.add('active');bar.style.width='0%';
+  const fd=new FormData();fd.append('file',file,file.name);
+  try{
+    const xhr=new XMLHttpRequest();xhr.open('POST',API+'/upload');
+    xhr.upload.onprogress=e=>{if(e.lengthComputable)bar.style.width=(e.loaded/e.total*100).toFixed(1)+'%'};
+    const resp=await new Promise((resolve,reject)=>{
+      xhr.onload=()=>resolve({status:xhr.status,text:xhr.responseText});
+      xhr.onerror=()=>reject(new Error('网络错误'));
+      xhr.send(fd);
+    });
+    let j;try{j=JSON.parse(resp.text)}catch{throw new Error('响应解析失败')}
+    if(!j.ok)throw new Error(j.error||'上传失败');
+    bar.style.width='100%';
+    setTimeout(()=>prog.classList.remove('active'),600);
+    $('result').classList.add('active');
+    $('resultUrl').value=j.url;
+    $('resultMd').value=`![${file.name}](${j.url})`;
+    recentFiles.unshift({id:j.id,name:file.name,size:j.size,type:file.type,url:j.url,at:Date.now()});
+    recentFiles=recentFiles.slice(0,20);
+    localStorage.setItem('yb_recent',JSON.stringify(recentFiles));
+    renderList();toast('上传成功');checkStatus();
+  }catch(e){
+    prog.classList.remove('active');toast('失败：'+e.message,3000);
+  }
+}
+
+function renderList(){
+  const list=$('fileList');
+  if(!recentFiles.length){list.innerHTML='<div class="empty">暂无记录</div>';return}
+  list.innerHTML=recentFiles.map((f,i)=>{
+    const isImg=(f.type||'').startsWith('image/');
+    const thumb=isImg?`<img src="${f.url}" loading="lazy" onerror="this.style.display='none'">`:fileIcon(f.name);
+    const size=f.size>1048576?(f.size/1048576).toFixed(1)+' MB':(f.size/1024).toFixed(1)+' KB';
+    return `<div class="file-item">
+      <div class="thumb">${thumb}</div>
+      <div class="info"><div class="name">${escapeHtml(f.name)}</div><div class="meta">${size}</div></div>
+      <div class="actions">
+        <button class="icon-btn" onclick="copyUrl(${i})" title="复制链接">📋</button>
+        <button class="icon-btn" onclick="openUrl(${i})" title="打开">↗</button>
+      </div></div>`;
+  }).join('');
+}
+
+function fileIcon(name){
+  const ext=(name.split('.').pop()||'').toLowerCase();
+  const map={pdf:'📄',zip:'🗜',rar:'🗜','7z':'🗜',mp4:'🎬',mkv:'🎬',avi:'🎬',mov:'🎬',mp3:'🎵',wav:'🎵',flac:'🎵',doc:'📝',docx:'📝',xls:'📊',xlsx:'📊',ppt:'📽',pptx:'📽',txt:'📃',md:'📃',json:'⚙',js:'⚙',py:'⚙',php:'⚙',apk:'📦',exe:'📦',ttf:'🔤',otf:'🔤'};
+  return map[ext]||'📎';
+}
+
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function copyText(text){
+  try{await navigator.clipboard.writeText(text);toast('已复制')}
+  catch{
+    const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';
+    document.body.appendChild(ta);ta.select();
+    try{document.execCommand('copy');toast('已复制')}catch{toast('复制失败，请手动选择')}
+    document.body.removeChild(ta);
+  }
+}
+
+window.copyUrl=i=>copyText(recentFiles[i].url);
+window.openUrl=i=>window.open(recentFiles[i].url,'_blank');
+
+$('dropzone').onclick=()=>$('fileInput').click();
+$('fileInput').onchange=e=>{uploadFile(e.target.files[0]);e.target.value=''};
+['dragenter','dragover'].forEach(ev=>$('dropzone').addEventListener(ev,e=>{e.preventDefault();$('dropzone').classList.add('dragover')}));
+['dragleave','drop'].forEach(ev=>$('dropzone').addEventListener(ev,e=>{e.preventDefault();$('dropzone').classList.remove('dragover')}));
+$('dropzone').addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)uploadFile(f)});
+$('copyBtn').onclick=()=>copyText($('resultUrl').value);
+$('copyMdBtn').onclick=()=>copyText($('resultMd').value);
+$('refreshBtn').onclick=()=>{checkStatus();toast('已刷新')};
+
+document.addEventListener('paste',e=>{
+  const items=e.clipboardData?.items;if(!items)return;
+  for(const item of items){
+    if(item.type.startsWith('image/')){
+      const f=item.getAsFile();if(f){uploadFile(f);break}
+    }
+  }
+});
+
+checkStatus();renderList();setInterval(checkStatus,30000);
+</script>
+</body>
+</html>
