@@ -3,6 +3,20 @@
 基于腾讯元宝匿名账号 + COS 预签名上传接口的文件/图片托管服务。
 每次上传随机取一个匿名账号，账号失效自动新建。
 
+## 版本
+
+本项目提供四种实现，功能相同，按需选用：
+
+| 版本 | 目录 | 建号 | 界面 | 适用场景 |
+|---|---|---|---|---|
+| **Node 版** | 根目录 | ✅ 自动 | 无 | 生产主力，功能最全 |
+| **Web 版** | `web/` | ✅ 自动 | MD3 界面 | 需要可视化上传 |
+| **油猴脚本** | `userscript/` | 用网页登录态 | 悬浮面板 | 免部署，直接在元宝页面用 |
+| **纯 HTML 版** | `html/` | 用现有 cookie | 单页 | 实验验证 |
+
+只有 Node / Web 版能自动建号（需要执行 QIMEI 的 JSVMP 虚拟机）。
+油猴脚本和 HTML 版复用网页已有的登录态，无需建号。
+
 ## 部署
 
 ```bash
@@ -39,12 +53,14 @@ WantedBy=multi-user.target
 | 字段 | 说明 | 默认 |
 |---|---|---|
 | `port` | 监听端口 | 8787 |
-| `host` | 监听地址 | 0.0.0.0 |
+| `host` | 监听地址 | 127.0.0.1 |
 | `baseUrl` | 对外访问地址（拼文件链接用） | http://127.0.0.1:8787 |
 | `minPool` | 号池最少保持数量 | 3 |
 | `maxPool` | 号池上限 | 100 |
 | `maxSizeMB` | 单文件大小上限 | 50 |
 | `maintainIntervalMs` | 定时维护间隔 | 1800000（30 分钟） |
+
+`host` 默认 `127.0.0.1` 只监听本机。要对外提供服务，改成 `0.0.0.0` 或指定网卡地址，并配好防火墙。
 
 ## 接口
 
@@ -87,6 +103,8 @@ cookie(hy_user + hy_token), content-type
 
 缺任一项都会 401 `20000 未知错误`。
 
+**注意：这个接口不校验 uskey**，只要 cookie + 基础头就能拿到 cosURL。
+
 ### PUT 到 COS
 
 只需要 `Authorization: <putAuthorization>`，其他头都可省。
@@ -104,26 +122,41 @@ cookie(hy_user + hy_token), content-type
 
 ```
 .
-├── server.mjs          主服务（入口）
+├── server.mjs          主服务（入口，12 行）
 ├── signup_once.mjs     单次建号脚本
 ├── fetch-sdk.sh        下载 QIMEI SDK
-├── config.json         本地配置（gitignore）
+├── devices.json        86 条设备指纹（各语言共用）
 ├── config.example.json 配置模板
+├── config.json         本地配置（gitignore）
 ├── lib/
-│   ├── http.mjs        HTTP 客户端
+│   ├── app.mjs         共享 HTTP 服务逻辑
 │   ├── yuanbao.mjs     建号 / 上传 / 取回
 │   ├── pool.mjs        号池管理
-│   └── qimei2.mjs      QIMEI 沙箱
-├── js/                 SDK 存放处（gitignore，用 fetch-sdk.sh 填充）
+│   ├── qimei2.mjs      QIMEI 沙箱
+│   ├── devices.mjs     读取 devices.json
+│   └── http.mjs        HTTP 客户端 + multipart
+├── web/                Web 版（MD3 界面）
+├── userscript/         油猴脚本
+├── html/               纯 HTML 实验版
+├── scripts/            设备库生成器
+├── js/                 SDK 存放处（gitignore）
 └── data/               运行时数据（gitignore）
-    ├── pool.json       账号池
-    └── files.json      文件索引
 ```
 
 ## 数据文件
 
 - `data/pool.json` — 账号池（含 qimei / i3 / userId / token / expireAt）
 - `data/files.json` — 文件索引（含 cosURL / resourceUrl / getAuthorization）
+
+## 设备指纹
+
+`devices.json` 有 86 条真实机型（小米/红米、华为/荣耀、OPPO/realme/一加、vivo/iQOO、三星、谷歌、魅族等 18 个品牌）。
+
+想扩充就改 `scripts/gen-devices.mjs` 里的 `RAW` 表，然后：
+
+```bash
+node scripts/gen-devices.mjs
+```
 
 ## 注意
 
