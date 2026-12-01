@@ -1,0 +1,9 @@
+{
+  "port": 8787,
+  "host": "0.0.0.0",
+  "baseUrl": "http://127.0.0.1:8787",
+  "minPool": 3,
+  "maxPool": 100,
+  "maxSizeMB": 50,
+  "maintainIntervalMs": 1800000
+}
