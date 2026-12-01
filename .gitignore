@@ -17,3 +17,6 @@ npm-debug.log*
 
 # 依赖
 node_modules/
+
+# 从公开 CDN 下载的 SDK（用 ./fetch-sdk.sh 获取）
+js/
